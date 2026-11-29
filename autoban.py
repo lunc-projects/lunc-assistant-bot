@@ -23,6 +23,12 @@ Deliberately tight — a normal member should never trip these:
   phrasing fires together; an income claim (日入<figure> / "daily
   income <figure>") fires ONLY alongside a recruiting or collecting
   phrase — income talk alone never fires.
+- "airdrop_scam": a fake free-airdrop post (2026-11-28). Fires ONLY
+  on the combination: a huge amount (digits + billion/million/亿/万)
+  AND a free-giveaway claim (免费领取 / "for free" / free+claim
+  wording) AND a lure (a link, a bot reference, a click/claim
+  instruction, or a standalone claim code next to "for free").
+  Ordinary airdrop talk — no huge amount, or no lure — never fires.
 - "linkspam" (tracker): a second link/mention-only message from the
   same user in the same chat within WINDOW_SECONDS.
 
@@ -54,6 +60,7 @@ REASON_LABELS = {
     "botlist": "bare bot-link list",
     "scam": "payment-scam bait with a contact handle",
     "mule": "money-mule recruitment ad",
+    "airdrop_scam": "fake free-airdrop scam",
     "linkspam": "repeated link-only posts",
     "ai-launder": "fed link spam through the bot's AI",
     "aiscam": "AI-flagged scam/spam (high confidence)",
@@ -165,14 +172,72 @@ def is_mule_recruitment(text):
     return _has_income_claim(raw, low) and (recruit or collect)
 
 
+# Fake free-airdrop scams (2026-11-28): "free 3 billion tokens" bait
+# posts that walk members into a drainer bot/link. One incident post
+# promised 30亿 tokens free via a shortener link to a "bot"; a second
+# was just "1 Billion tonnes for free 🥳🥳 BV43LT" — no link, only a
+# claim code. Same discipline as the mule rule: combinations only,
+# never a single phrase. A huge amount AND a free-giveaway claim AND
+# a lure must all be present; the no-link shape fires on huge amount
+# + "for free" + a standalone mixed letter+digit claim code.
+_HUGE_AMOUNT = re.compile(r"\d+(?:[.,]\d+)?\s*(?:billion|million|亿|万)",
+                          re.IGNORECASE)
+_FREE_CLAIM_CN = ("免费领取", "免费领", "免费获得", "免费送")
+_FREE_EN = re.compile(
+    r"\bfree\b[^.]{0,40}\b(?:claim|tokens?|coins?|lunc|usdt|giveaway|airdrop)\b"
+    r"|\b(?:claim|giveaway|airdrop)\b[^.]{0,40}\bfree\b")
+
+
+def _has_claim_code(text):
+    """A standalone 5-8 char mixed letter+digit token (e.g. BV43LT)."""
+    for t in _tokens(text):
+        if (5 <= len(t) <= 8 and t.isalnum()
+                and any(c.isalpha() for c in t)
+                and any(c.isdigit() for c in t)):
+            return True
+    return False
+
+
+def _has_airdrop_lure(text, low):
+    if "机器人" in text or "亲测有效" in text or "点击" in text:
+        return True
+    if bot_link_count(text) >= 1:
+        return True
+    if re.search(r"\bbots?\b", low) or re.search(r"\bclick\b", low):
+        return True
+    for t in _tokens(text):
+        if outbound._URL.match(t) or outbound._BARE_DOMAIN.match(t):
+            return True
+    return False
+
+
+def is_airdrop_scam(text):
+    """Pattern (e): fake free-airdrop scam (huge free amount + lure)."""
+    raw = str(text or "")
+    low = " ".join(raw.lower().split())
+    if not _HUGE_AMOUNT.search(low):
+        return False
+    free = (any(p in raw for p in _FREE_CLAIM_CN)
+            or "for free" in low
+            or bool(_FREE_EN.search(low)))
+    if not free:
+        return False
+    if "for free" in low and _has_claim_code(raw):
+        return True
+    return _has_airdrop_lure(raw, low)
+
+
 def classify(text):
-    """Single-message triggers: 'botlist' | 'scam' | 'mule' | None."""
+    """Single-message triggers: 'botlist' | 'scam' | 'mule' |
+    'airdrop_scam' | None."""
     if is_bare_bot_list(text):
         return "botlist"
     if is_payment_scam(text):
         return "scam"
     if is_mule_recruitment(text):
         return "mule"
+    if is_airdrop_scam(text):
+        return "airdrop_scam"
     return None
 
 

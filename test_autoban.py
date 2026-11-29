@@ -163,6 +163,32 @@ check("collect payments in a normal question -> no trigger",
       autoban.classify("how do I collect payments from my customers?") is None)
 check("recruiting talk without payments -> no trigger",
       autoban.classify("we are hiring agents for our real estate office") is None)
+AIRDROP_SAMPLE_1 = ("🎁 免费领取30亿 Token！Free 3 Billion Tokens! "
+                    "机器人 / Bot：https://vlk.by/veWDP3 "
+                    "点击以上机器人，（提示，需要加入群验证，再回机器人领30亿词元！"
+                    "最后在机器人里免费兑换充值！）"
+                    "Click the bots above in sequence to claim 3 billion tokens "
+                    "11月29号亲测有效！")
+check("incident airdrop scam (CN+EN, shortener + bot) -> airdrop_scam",
+      autoban.classify(AIRDROP_SAMPLE_1) == "airdrop_scam")
+check("incident airdrop scam (code, no link) -> airdrop_scam",
+      autoban.classify("1 Billion tonnes for free 🥳🥳 BV43LT") == "airdrop_scam")
+check("airdrop scam variant (EN, claim + link) -> airdrop_scam",
+      autoban.classify("🎁 FREE AIRDROP — claim 500 million LUNC now 👉 https://bit.ly/3xYz9ab") == "airdrop_scam")
+check("airdrop scam variant (CN, click + bot) -> airdrop_scam",
+      autoban.classify("免费领100万 USDT，点击机器人领取，名额有限") == "airdrop_scam")
+check("small airdrop received -> no trigger",
+      autoban.classify("I got 500 LUNC from the airdrop") is None)
+check("free signals, no amount -> no trigger",
+      autoban.classify("free trading signals in my group") is None)
+check("faucet talk -> no trigger",
+      autoban.classify("the faucet gives free test tokens") is None)
+check("claimed airdrop, past tense -> no trigger",
+      autoban.classify("I claimed my airdrop yesterday") is None)
+check("supply discussion, no giveaway claim -> no trigger",
+      autoban.classify("1 billion supply token") is None)
+check("huge giveaway talk without a lure -> no trigger",
+      autoban.classify("we are giving away 2 billion tokens to holders, details in the pinned announcement") is None)
 check("plain chat -> no trigger", autoban.classify("good morning everyone") is None)
 check("link-only detector: bare url", autoban.is_link_only("https://example.com/x"))
 check("link-only detector: sentence is not link-only",
