@@ -1887,14 +1887,22 @@ async def on_gbans(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def on_aiban(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """AI ban: blocks ALL AI features for one user (every chat + DM).
-    They keep chatting and keep every simple command — only the token-
-    spending features stop. The light-touch answer to AI abuse.
+    Only the token-spending features stop — simple commands still work.
+
+    GROUP REMOVAL + CLEANUP (owner order 2026-11-30): used inside a
+    group, a single-target /aiban ALSO removes the user from THIS
+    group and deletes their messages here (the replied-to message
+    plus everything of theirs the message log still holds). Before
+    tonight /aiban never removed anyone, so a BC.GAME promo spammer
+    in the Garuda group kept posting a minute after being "banned".
+    In a DM there is no group to remove from — the AI ban alone
+    applies. The global list stays /gban's bigger step, untouched,
+    and the auto-ban strikes are a separate path, also untouched.
 
     EXCEPTION — owner list mode (/aiban @name1 @name2 …): full
     removal, AI ban + global ban together (see _list_ban full=True).
     The owner pastes /aiban with the scam-network handle list; he
-    means those accounts gone. Single-target /aiban (reply or numeric,
-    any moderator) keeps the light-touch meaning above, unchanged."""
+    means those accounts gone."""
     if not await _can_moderate(update, ctx):
         await update.effective_message.reply_text("Only the owner, elevated users, or admins of a protected group can do this."); return
     actor = update.effective_user.id
@@ -1922,7 +1930,48 @@ async def on_aiban(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("🚫 Only the owner can AI-ban an elevated user."); return
     store.ai_ban_add(target, reason, actor)
     store.mod_log_add(actor, "aiban", target, update.effective_chat.id, reason)
-    await update.effective_message.reply_text(f"🤖🚫 User {target} is AI-banned — no /ask, summaries, or AI answers for them anywhere. Simple commands still work. Lift it with /aiunban {target}.")
+    # Group removal + message cleanup (owner order 2026-11-30, see
+    # docstring). Every step is best-effort: a failed ban or delete
+    # (permissions, message age) never undoes the AI ban above, and
+    # the reply reports honestly what actually happened.
+    chat = update.effective_chat
+    in_group = chat is not None and chat.type in ("group", "supergroup")
+    removed = False
+    deleted = 0
+    if in_group:
+        try:
+            await ctx.bot.ban_chat_member(chat.id, target)
+            removed = True
+        except Exception as e:
+            print(f"[aiban] could not remove user {target} from chat {chat.id}: {e}")
+        ids = []
+        replied = getattr(update.message, "reply_to_message", None) if update.message else None
+        if replied is not None and getattr(replied, "message_id", None):
+            ids.append(replied.message_id)
+        try:
+            for mid in store.user_message_ids(chat.id, target):
+                if mid not in ids:
+                    ids.append(mid)
+        except Exception:
+            pass
+        for mid in ids:
+            try:
+                await ctx.bot.delete_message(chat.id, mid)
+                deleted += 1
+            except Exception:
+                pass
+        if removed or deleted:
+            try: store.mod_log_add(actor, "aiban-cleanup", target, chat.id,
+                                    f"removed={removed} deleted={deleted}")
+            except Exception: pass
+    note = ""
+    if removed:
+        note = " Removed from this group"
+        note += f", and {deleted} of their message(s) here deleted." if deleted else "."
+    elif in_group:
+        note = " ⚠️ Couldn't remove them from this group (I may lack admin rights, or they're an admin)"
+        note += f"; {deleted} of their message(s) here were deleted." if deleted else "."
+    await update.effective_message.reply_text(f"🤖🚫 User {target} is AI-banned — no /ask, summaries, or AI answers for them anywhere. Simple commands still work. Lift it with /aiunban {target}.{note}")
     if not _is_owner(actor):
         await _owner_mod_alert(ctx, f"🤖🚫 AI ban by moderator {actor}\nUser: {target}\nReason: {reason or '(none given)'}\nFrom chat: {update.effective_chat.id}\nLift it any time with /aiunban {target}.")
 

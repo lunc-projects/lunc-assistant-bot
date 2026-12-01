@@ -152,6 +152,17 @@ def get_messages(chat_id, limit=200, since_ts=None, after_id=None):
     c.close()
     return list(reversed(rows))
 
+def user_message_ids(chat_id, user_id, limit=100):
+    """One user's logged message ids in one chat, newest first — the
+    deletion list when a moderator removes that user (/aiban cleanup,
+    2026-11-30). Only what the message log still holds (RETENTION_DAYS);
+    older posts are already beyond a bot's reach anyway."""
+    c = _conn()
+    rows = c.execute("SELECT message_id FROM messages WHERE chat_id=? AND user_id=? AND message_id IS NOT NULL ORDER BY id DESC LIMIT ?",
+                     (chat_id, user_id, int(limit))).fetchall()
+    c.close()
+    return [r[0] for r in rows]
+
 def resolve_username(name):
     """Resolve one @username (passed WITHOUT the @, any case) to a
     user_id using ONLY this bot's own records — or return None.

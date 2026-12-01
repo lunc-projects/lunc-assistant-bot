@@ -29,6 +29,13 @@ Deliberately tight — a normal member should never trip these:
   wording) AND a lure (a link, a bot reference, a click/claim
   instruction, or a standalone claim code next to "for free").
   Ordinary airdrop talk — no huge amount, or no lure — never fires.
+- "bcgame": BC.Game promo spam (2026-11-30, owner order). Fires on
+  the brand's own identifiers only — the bc.game domain text, the
+  @BcGamesOfficialBot handle, or "BC Game(s)"/"BCGame(s)" as
+  standalone words. A bare "BC" (a province, initials, "ABC game")
+  never fires. Same accepted trade-off as the mule terms: a warning
+  post naming the brand trips it too; admins, the owner and
+  elevated users are exempt in bot.py.
 - "linkspam" (tracker): a second link/mention-only message from the
   same user in the same chat within WINDOW_SECONDS.
 
@@ -61,6 +68,7 @@ REASON_LABELS = {
     "scam": "payment-scam bait with a contact handle",
     "mule": "money-mule recruitment ad",
     "airdrop_scam": "fake free-airdrop scam",
+    "bcgame": "BC.Game promo spam",
     "linkspam": "repeated link-only posts",
     "ai-launder": "fed link spam through the bot's AI",
     "aiscam": "AI-flagged scam/spam (high confidence)",
@@ -227,11 +235,31 @@ def is_airdrop_scam(text):
     return _has_airdrop_lure(raw, low)
 
 
+# BC.Game promo spam (2026-11-30): the casino's promo accounts (e.g.
+# "BC - Bonus" pushing @BcGamesOfficialBot with a "GRAB 150$ FREE
+# PRIZE" code) hit the Garuda group repeatedly. Owner ruling:
+# anything involving BC.Game is blocked on sight. Triggers are the
+# brand's own identifiers only — the bc.game domain text, the promo
+# bot's handle, or BC Game(s)/BCGame(s) as standalone words (the \b
+# keeps "ABC game" and a bare "BC" from ever firing).
+_BCGAME_WORD = re.compile(r"\bbc[.\s]?games?\b")
+
+
+def is_bcgame(text):
+    """Pattern (f): BC.Game brand involvement (owner auto-block)."""
+    low = " ".join(str(text or "").lower().split())
+    if "bc.game" in low or "bcgamesofficialbot" in low:
+        return True
+    return bool(_BCGAME_WORD.search(low))
+
+
 def classify(text):
     """Single-message triggers: 'botlist' | 'scam' | 'mule' |
-    'airdrop_scam' | None."""
+    'airdrop_scam' | 'bcgame' | None."""
     if is_bare_bot_list(text):
         return "botlist"
+    if is_bcgame(text):
+        return "bcgame"
     if is_payment_scam(text):
         return "scam"
     if is_mule_recruitment(text):

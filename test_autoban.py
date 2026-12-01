@@ -190,6 +190,24 @@ check("supply discussion, no giveaway claim -> no trigger",
 check("huge giveaway talk without a lure -> no trigger",
       autoban.classify("we are giving away 2 billion tokens to holders, details in the pinned announcement") is None)
 check("plain chat -> no trigger", autoban.classify("good morning everyone") is None)
+check("BC.GAME promo (incident) -> bcgame",
+      autoban.classify("✿ PROMO: VIP150 ✿\n\n↓ GO ✱ NOW ↓\n\n✨ @BcGamesOfficialBot ✨") == "bcgame")
+check("BC.GAME promo text -> bcgame",
+      autoban.classify("BC - Bonus — GRAB 150$ FREE PRIZE PRO... play on BC.GAME") == "bcgame")
+check("bc.game domain mention -> bcgame",
+      autoban.classify("free bonus at bc.game today, don't miss it") == "bcgame")
+check("BC Game words -> bcgame",
+      autoban.classify("anyone tried the BC Game casino app?") == "bcgame")
+check("t.me link to the promo bot -> bcgame",
+      autoban.classify("join t.me/BcGamesOfficialBot for prizes") == "bcgame")
+check("normal message -> no trigger (bcgame)",
+      autoban.classify("good morning everyone, LUNC looking strong today") is None)
+check("bare BC (province) -> no trigger",
+      autoban.classify("I live in BC, Canada — beautiful place") is None)
+check("ABC game -> no trigger",
+      autoban.classify("the ABC game show was fun last night") is None)
+check("bc inside other words -> no trigger",
+      autoban.classify("this rubric gathers dust on the shelf") is None)
 check("link-only detector: bare url", autoban.is_link_only("https://example.com/x"))
 check("link-only detector: sentence is not link-only",
       not autoban.is_link_only("see https://example.com/x now"))
