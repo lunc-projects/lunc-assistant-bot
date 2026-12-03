@@ -143,7 +143,71 @@ check("contact without scam phrase -> no trigger",
       autoban.classify("thanks @YLzhangwei888 that was fast") is None)
 check("normal sentence with a link -> no trigger",
       autoban.classify("look at this chart https://example.com/chart it is wild") is None)
+check("incident mule ad (CN) -> mule",
+      autoban.classify("招代收，日入8000") == "mule")
+check("standalone mule term -> mule", autoban.classify("需要代收服务的联系我") == "mule")
+check("standalone score-running term -> mule", autoban.classify("跑分团队了解一下") == "mule")
+check("incident mule ad (EN shape) -> mule",
+      autoban.classify("Seeking agents to collect payments; daily income 8000") == "mule")
+check("recruit + collect, no income figure -> mule",
+      autoban.classify("Agents wanted to collect payments, good rates") == "mule")
+check("income claim + recruiting, no collect phrase -> mule",
+      autoban.classify("hiring agents now, daily income 500 for the right people") == "mule")
+check("EN income talk alone -> no trigger",
+      autoban.classify("my daily income from staking is small") is None)
+check("EN income figure alone -> no trigger",
+      autoban.classify("daily income 8000 from my delivery job, long hours") is None)
+check("CN income figure alone -> no trigger",
+      autoban.classify("我日入8000，靠送外卖") is None)
+check("collect payments in a normal question -> no trigger",
+      autoban.classify("how do I collect payments from my customers?") is None)
+check("recruiting talk without payments -> no trigger",
+      autoban.classify("we are hiring agents for our real estate office") is None)
+AIRDROP_SAMPLE_1 = ("🎁 免费领取30亿 Token！Free 3 Billion Tokens! "
+                    "机器人 / Bot：https://vlk.by/veWDP3 "
+                    "点击以上机器人，（提示，需要加入群验证，再回机器人领30亿词元！"
+                    "最后在机器人里免费兑换充值！）"
+                    "Click the bots above in sequence to claim 3 billion tokens "
+                    "11月29号亲测有效！")
+check("incident airdrop scam (CN+EN, shortener + bot) -> airdrop_scam",
+      autoban.classify(AIRDROP_SAMPLE_1) == "airdrop_scam")
+check("incident airdrop scam (code, no link) -> airdrop_scam",
+      autoban.classify("1 Billion tonnes for free 🥳🥳 BV43LT") == "airdrop_scam")
+check("airdrop scam variant (EN, claim + link) -> airdrop_scam",
+      autoban.classify("🎁 FREE AIRDROP — claim 500 million LUNC now 👉 https://bit.ly/3xYz9ab") == "airdrop_scam")
+check("airdrop scam variant (CN, click + bot) -> airdrop_scam",
+      autoban.classify("免费领100万 USDT，点击机器人领取，名额有限") == "airdrop_scam")
+check("small airdrop received -> no trigger",
+      autoban.classify("I got 500 LUNC from the airdrop") is None)
+check("free signals, no amount -> no trigger",
+      autoban.classify("free trading signals in my group") is None)
+check("faucet talk -> no trigger",
+      autoban.classify("the faucet gives free test tokens") is None)
+check("claimed airdrop, past tense -> no trigger",
+      autoban.classify("I claimed my airdrop yesterday") is None)
+check("supply discussion, no giveaway claim -> no trigger",
+      autoban.classify("1 billion supply token") is None)
+check("huge giveaway talk without a lure -> no trigger",
+      autoban.classify("we are giving away 2 billion tokens to holders, details in the pinned announcement") is None)
 check("plain chat -> no trigger", autoban.classify("good morning everyone") is None)
+check("BC.GAME promo (incident) -> bcgame",
+      autoban.classify("✿ PROMO: VIP150 ✿\n\n↓ GO ✱ NOW ↓\n\n✨ @BcGamesOfficialBot ✨") == "bcgame")
+check("BC.GAME promo text -> bcgame",
+      autoban.classify("BC - Bonus — GRAB 150$ FREE PRIZE PRO... play on BC.GAME") == "bcgame")
+check("bc.game domain mention -> bcgame",
+      autoban.classify("free bonus at bc.game today, don't miss it") == "bcgame")
+check("BC Game words -> bcgame",
+      autoban.classify("anyone tried the BC Game casino app?") == "bcgame")
+check("t.me link to the promo bot -> bcgame",
+      autoban.classify("join t.me/BcGamesOfficialBot for prizes") == "bcgame")
+check("normal message -> no trigger (bcgame)",
+      autoban.classify("good morning everyone, LUNC looking strong today") is None)
+check("bare BC (province) -> no trigger",
+      autoban.classify("I live in BC, Canada — beautiful place") is None)
+check("ABC game -> no trigger",
+      autoban.classify("the ABC game show was fun last night") is None)
+check("bc inside other words -> no trigger",
+      autoban.classify("this rubric gathers dust on the shelf") is None)
 check("link-only detector: bare url", autoban.is_link_only("https://example.com/x"))
 check("link-only detector: sentence is not link-only",
       not autoban.is_link_only("see https://example.com/x now"))
@@ -303,6 +367,17 @@ async def main():
     check("(c) scam ad poster banned", (GA, SPAM) in fb.bans)
     check("(c) ad deleted", (GA, 40) in fb.deleted)
     check("(c) evidence DM sent", len(owner_dms(fb)) == 1)
+
+    # (d) Money-mule recruitment ad (2026-11-27 incident shape).
+    fb = FakeBot(); bot.LINK_ONLY_TRACKER.reset()
+    await post(fb, user(SPAM, "mule888"), GA, "招代收，日入8000", mid=41)
+    check("(d) mule ad poster banned", (GA, SPAM) in fb.bans)
+    check("(d) mule ad deleted", (GA, 41) in fb.deleted)
+    dms = owner_dms(fb)
+    check("(d) evidence DM sent", len(dms) == 1)
+    if dms:
+        check("(d) DM labels it money-mule recruitment",
+              "money-mule recruitment ad" in dms[0][1])
 
     # Exemptions: admin, owner, elevated, the bot itself.
     fb = FakeBot(); fb.admins.add((GA, ADMIN)); bot.LINK_ONLY_TRACKER.reset()

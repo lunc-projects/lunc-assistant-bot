@@ -152,6 +152,17 @@ def get_messages(chat_id, limit=200, since_ts=None, after_id=None):
     c.close()
     return list(reversed(rows))
 
+def user_message_ids(chat_id, user_id, limit=100):
+    """One user's logged message ids in one chat, newest first — the
+    deletion list when a moderator removes that user (/aiban cleanup,
+    2026-11-30). Only what the message log still holds (RETENTION_DAYS);
+    older posts are already beyond a bot's reach anyway."""
+    c = _conn()
+    rows = c.execute("SELECT message_id FROM messages WHERE chat_id=? AND user_id=? AND message_id IS NOT NULL ORDER BY id DESC LIMIT ?",
+                     (chat_id, user_id, int(limit))).fetchall()
+    c.close()
+    return [r[0] for r in rows]
+
 def resolve_username(name):
     """Resolve one @username (passed WITHOUT the @, any case) to a
     user_id using ONLY this bot's own records — or return None.
@@ -394,6 +405,20 @@ def known_group_chat_ids():
         ids.add(r[0])
     c.close()
     return sorted(ids)
+
+
+def member_group_chat_ids():
+    """Group chat ids the daily report counts as 'Groups I'm in':
+    usage_chats rows still marked member — the same definition as
+    usage_counts()['groups_member'], as a sorted id list. Unlike
+    known_group_chat_ids() this does NOT union in the moderation
+    list; it is exactly the confirmed-member set."""
+    c = _conn()
+    ids = [r[0] for r in c.execute(
+        "SELECT chat_id FROM usage_chats WHERE chat_id < 0 AND is_member = 1"
+        " ORDER BY chat_id")]
+    c.close()
+    return ids
 
 
 def gban_add(user_id, reason, banned_by):
