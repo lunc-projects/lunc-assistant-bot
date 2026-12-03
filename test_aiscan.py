@@ -147,6 +147,19 @@ LEGIT_REFERRAL_TALK = ("Did you see that post? Refer a friend to stake and "
 LEGIT_JOB_ASK = ("Does anyone here know a legit project hiring blockchain "
                  "devs? I have been looking for work in crypto for weeks "
                  "and could use a pointer.")
+# The live miss (2026-12-03, Welcome Verified group, user "BC - Bonus"):
+# a casino free-prize promo-code ad that sailed past the classifier
+# categories — no OTC bait, no recruitment, just a commercial gambling
+# promo with a promo code and an outside bot contact.
+BCGAME = ("❄️ WINTER BONUS ❄️ 🎁 GRAB 150$ FREE PRIZE "
+          "❄️ PROMO: VIP150 ❄️ 🎉GO✨NOW🎉 "
+          "✨ @BcGamesOfficialBot ✨")
+# Near-miss legit giveaway: run inside the group by the community, no
+# promo code, no outside gambling/bot contact. Must never strike.
+LEGIT_GIVEAWAY = ("Giving away 500 LUNC to one delegator this Friday — "
+                  "just delegate and you're in, winner announced here "
+                  "in the group chat for everyone to see.")
+DIP_CHAT = "anyone else buying this dip?"
 
 # --- Prefilter units ---------------------------------------------------
 check("prefilter: 'hello' too short + no signal", not aiscan.prefilter("hello"))
@@ -164,6 +177,16 @@ check("classifier prompt names the recruitment/reward category",
       "referral-reward" in aiscan.SYSTEM and "global " in aiscan.SYSTEM)
 check("classifier prompt protects discussion of such schemes",
       "only POSTING the" in aiscan.SYSTEM)
+check("prefilter: BC.Game casino promo passes (reaches the model)",
+      aiscan.prefilter(BCGAME))
+check("prefilter: in-group community giveaway stays out",
+      not aiscan.prefilter(LEGIT_GIVEAWAY))
+check("prefilter: ordinary dip chat stays out", not aiscan.prefilter(DIP_CHAT))
+check("classifier prompt names the casino/gambling promo category",
+      "casino or gambling bonus" in aiscan.SYSTEM
+      and "promo code" in aiscan.SYSTEM)
+check("classifier prompt protects in-group community giveaways",
+      "run inside this group by the community" in aiscan.SYSTEM)
 
 # --- Verdict parsing ----------------------------------------------------
 check("parse: 'SCAM 92'", aiscan.parse_verdict("SCAM 92") == ("scam", 92))
@@ -186,6 +209,10 @@ async def fake_call(reply):
 async def units():
     check("classify: SCAM 95 strikes",
           await aiscan.classify_scam(TARIFF_SCRIPT, call=await fake_call("SCAM 95")) == 95)
+    check("classify: BC.Game promo, SCAM 95 verdict strikes",
+          await aiscan.classify_scam(BCGAME, call=await fake_call("SCAM 95")) == 95)
+    check("classify: BC.Game promo, OK verdict does nothing",
+          await aiscan.classify_scam(BCGAME, call=await fake_call("OK")) is None)
     check("classify: SCAM 84 (below threshold) does nothing",
           await aiscan.classify_scam(TARIFF_SCRIPT, call=await fake_call("SCAM 84")) is None)
     check("classify: OK does nothing",
