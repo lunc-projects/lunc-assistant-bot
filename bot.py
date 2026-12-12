@@ -372,7 +372,8 @@ async def _autoban_ai_linkage(update, ctx):
     now = int(time.time())
     bad = [r for r in rows
            if r["user_id"] == user.id and now - (r["ts"] or 0) < autoban.WINDOW_SECONDS
-           and autoban.is_link_only(r["text"] or "")]
+           and autoban.is_link_only(r["text"] or "")
+           and not seclogic.all_links_allowlisted(r["text"] or "")]
     if not bad: return
     if await _autoban_exempt(ctx, chat, user): return
     await _autoban_strike(ctx, chat=chat, user=user, reason="ai-launder",
@@ -3721,7 +3722,8 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if chat.type in ("group", "supergroup") and user is not None:
         _ab_reason = autoban.classify(text)
         _ab_extra = ()
-        if _ab_reason is None and autoban.is_link_only(text):
+        if (_ab_reason is None and autoban.is_link_only(text)
+                and not seclogic.all_links_allowlisted(text)):
             _ab_hits = LINK_ONLY_TRACKER.note(chat.id, user.id, update.message.message_id)
             if _ab_hits:
                 _ab_reason = "linkspam"
