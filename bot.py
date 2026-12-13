@@ -1863,14 +1863,35 @@ async def on_gunban(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     except ValueError:
         await update.effective_message.reply_text("User id must be a number."); return
     row = store.gban_get(target)
-    if row is None:
-        await update.effective_message.reply_text("That user isn't on the global ban list."); return
-    if not _is_owner(actor) and row["banned_by"] == OWNER_ID:
+    if row is not None and not _is_owner(actor) and row["banned_by"] == OWNER_ID:
         await update.effective_message.reply_text("🚫 Only the owner can lift a global ban the owner placed."); return
-    store.gban_remove(target)
-    store.mod_log_add(actor, "gunban", target, update.effective_chat.id, "")
-    ok, fail = await _apply_gban(ctx, target, False)
-    await update.effective_message.reply_text(f"✅ User {target} removed from the global ban list and unbanned in {ok} group(s)" + (f" ({fail} failed)" if fail else "") + ".")
+    if row is None and not (_is_owner(actor) or store.is_elevated(actor)):
+        # Not on the global list: this is the auto-ban case (2026-12-12,
+        # a false link-spam ban propagated to every known group). Only
+        # the owner / elevated users may lift bans across all groups.
+        await update.effective_message.reply_text("That user isn't on the global ban list — lifting an auto-ban everywhere is owner/elevated only."); return
+    if row is not None:
+        store.gban_remove(target)
+    store.mod_log_add(actor, "gunban", target, update.effective_chat.id,
+                      "" if row is not None else "auto-ban lift")
+    # Unban across every known group — the same set auto-ban propagates
+    # to — not just the protection network. only_if_banned makes this
+    # a no-op anywhere they were never banned.
+    ok = fail = 0
+    lifted = []
+    for cid in store.known_group_chat_ids():
+        try:
+            await ctx.bot.unban_chat_member(cid, target, only_if_banned=True)
+            ok += 1
+            try:
+                chat = await ctx.bot.get_chat(cid)
+                lifted.append(getattr(chat, "title", None) or str(cid))
+            except Exception:
+                lifted.append(str(cid))
+        except Exception:
+            fail += 1
+    where = ("\n" + "\n".join(f"• {name}" for name in lifted)) if lifted else ""
+    await update.effective_message.reply_text(f"✅ Ban lifted for user {target} in every group I could reach ({ok} checked" + (f", {fail} failed" if fail else "") + "):" + where)
     if not _is_owner(actor):
         await _owner_mod_alert(ctx, f"✅ Global ban LIFTED by moderator {actor}\nUser: {target}\nUnbanned in {ok} group(s)" + (f" ({fail} failed)" if fail else "") + ".")
 
